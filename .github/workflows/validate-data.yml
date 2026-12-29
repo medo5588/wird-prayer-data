@@ -1,0 +1,40 @@
+name: Validate Prayer Data
+on: [push, pull_request]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate JSON schemas and monotonic prayer times
+        run: |
+          python3 - << 'EOF'
+          import json, glob, re, sys
+
+          def to_min(t):
+              m = re.fullmatch(r"(\d{2}):(\d{2})", t)
+              if not m: raise ValueError(f"Invalid time: {t}")
+              h, mn = int(m.group(1)), int(m.group(2))
+              if not (0 <= h <= 23 and 0 <= mn <= 59): raise ValueError(f"Out of range: {t}")
+              return h * 60 + mn
+
+          with open("manifest.json", encoding="utf-8") as f: json.load(f)
+          with open("prayer_rules.json", encoding="utf-8") as f:
+              rules = json.load(f)
+              for cc, cfg in rules.get("countries", {}).items():
+                  for k, v in cfg.get("adjustments", {}).items():
+                      if not (-30 <= int(v) <= 30):
+                          sys.exit(f"Unsafe adjustment {cc}.{k}={v}")
+
+          with open("tables/index.json", encoding="utf-8") as f: json.load(f)
+
+          for path in glob.glob("tables/*/*.json"):
+              with open(path, encoding="utf-8") as f:
+                  data = json.load(f)
+              for day, times in data.get("days", {}).items():
+                  if len(times) != 6:
+                      sys.exit(f"{path} {day}: must have 6 times")
+                  mins = [to_min(t) for t in times]
+                  if not all(mins[i] < mins[i+1] for i in range(5)):
+                      sys.exit(f"{path} {day}: non-monotonic times {times}")
+          print("ALL PRAYER DATA FILES VALIDATED SUCCESSFULLY")
+          EOF
