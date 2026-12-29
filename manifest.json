@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "rulesVersion": 1,
+  "tablesIndexVersion": 1,
+  "updatedAt": "2026-12-29T00:00:00Z",
+  "rulesPath": "prayer_rules.json",
+  "tablesIndexPath": "tables/index.json"
+}
