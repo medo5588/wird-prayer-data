@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "version": 1,
+  "countries": {
+    "MA": {
+      "method": "METHOD_MOROCCO",
+      "fajrAngle": 19.0,
+      "ishaAngle": 17.0,
+      "adjustments": { "fajr": 0, "sunrise": 0, "dhuhr": 5, "asr": 0, "maghrib": 5, "isha": 0 },
+      "defaultAsrMadhab": "SHAFI",
+      "sourceLabelAr": "وزارة الأوقاف والشؤون الإسلامية المغربية"
+    },
+    "SA": {
+      "method": "UMM_AL_QURA",
+      "fajrAngle": 18.5,
+      "ishaInterval": 90,
+      "ramadanIshaInterval": 120,
+      "adjustments": { "fajr": 0, "sunrise": 0, "dhuhr": 0, "asr": 0, "maghrib": 0, "isha": 0 },
+      "defaultAsrMadhab": "SHAFI",
+      "sourceLabelAr": "تقويم أم القرى"
+    },
+    "QA": {
+      "method": "QATAR",
+      "fajrAngle": 18.0,
+      "ishaInterval": 90,
+      "ramadanIshaInterval": 120,
+      "adjustments": { "fajr": 0, "sunrise": 0, "dhuhr": 0, "asr": 0, "maghrib": 0, "isha": 0 },
+      "defaultAsrMadhab": "SHAFI",
+      "sourceLabelAr": "تقويم قطر الرسمي"
+    },
+    "JO": {
+      "method": "METHOD_JORDAN",
+      "adjustments": { "fajr": 0, "sunrise": 0, "dhuhr": 5, "asr": 0, "maghrib": 5, "isha": 0 },
+      "defaultAsrMadhab": "SHAFI",
+      "sourceLabelAr": "وزارة الأوقاف الأردنية"
+    },
+    "TN": {
+      "method": "METHOD_TUNISIA",
+      "adjustments": { "fajr": 0, "sunrise": 0, "dhuhr": 5, "asr": 0, "maghrib": 2, "isha": 0 },
+      "defaultAsrMadhab": "SHAFI",
+      "sourceLabelAr": "الشؤون الدينية التونسية"
+    }
+  }
+}
