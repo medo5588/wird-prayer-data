@@ -1,17 +1,7 @@
 #!/usr/bin/env python3
 """
 Wird Muslim — Official Morocco 2027 Prayer Tables Builder & Validator
-Zero external dependencies (Python 3.9+ standard library only).
-
-Usage:
-  1) Pull current official tables from habous.gov.ma and merge into 2027 JSONs:
-     python scripts/build_morocco_2027.py --mode habous --year 2027 --bump-version
-
-  2) Convert official CSV files placed in csv_input/<zoneId>_2027.csv:
-     python scripts/build_morocco_2027.py --mode csv --csv-dir csv_input --year 2027 --bump-version
-
-  3) Validate all generated tables & index against RemotePrayerDataValidator rules:
-     python scripts/build_morocco_2027.py --mode validate --year 2027
+Zero external dependencies (Python 3.9+ standard library + curl).
 """
 
 import argparse
@@ -20,10 +10,9 @@ import datetime
 import html
 import json
 import re
-import ssl
+import subprocess
 import sys
 import urllib.parse
-import urllib.request
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -145,23 +134,29 @@ def validate_table_data(zone_id: str, year: int, days: Dict[str, List[str]]) -> 
     return warnings
 
 
-def http_get(url: str, timeout: int = 15) -> str:
-    req = urllib.request.Request(
+def http_get(url: str, timeout: int = 20) -> str:
+    cmd = [
+        "curl",
+        "-fsSL",
+        "--max-time", str(timeout),
+        "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "-H", "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "-H", "Accept-Language: ar,fr-FR;q=0.9,fr;q=0.8,en-US;q=0.7,en;q=0.6",
+        "-H", "Referer: https://www.habous.gov.ma/",
+        "-H", "Upgrade-Insecure-Requests: 1",
         url,
-        headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) WirdPrayerDataBuilder/1.0",
-            "Accept-Language": "ar,fr;q=0.8,en;q=0.5",
-        },
-    )
-    ctx = ssl.create_default_context()
-    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
-        raw = resp.read()
-        for enc in ("utf-8", "windows-1256", "iso-8859-1"):
-            try:
-                return raw.decode(enc)
-            except UnicodeDecodeError:
-                continue
-        return raw.decode("utf-8", errors="replace")
+    ]
+    res = subprocess.run(cmd, capture_output=True)
+    if res.returncode != 0:
+        err_msg = res.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"HTTP fetch failed (curl exit {res.returncode}) for {url}: {err_msg}")
+    raw = res.stdout
+    for enc in ("utf-8", "windows-1256", "iso-8859-1"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
 
 
 def discover_habous_city_ids(page_html: str) -> Dict[str, str]:
@@ -176,7 +171,7 @@ def discover_habous_city_ids(page_html: str) -> Dict[str, str]:
 
 def parse_habous_month_html(page_html: str, target_year: int) -> Dict[str, List[str]]:
     days: Dict[str, List[str]] = {}
-    # Find Gregorian month name(s) in header
+    today = datetime.date.today()
     clean_text = re.sub(r"<[^>]+>", " ", html.unescape(page_html))
     clean_text = normalize_digits(clean_text)
 
@@ -203,7 +198,6 @@ def parse_habous_month_html(page_html: str, target_year: int) -> Dict[str, List[
             continue
         six_times = times[-6:]
 
-        # Extract Gregorian day number from early cells
         greg_day: Optional[int] = None
         greg_month = current_month
         for c in cells[:4]:
@@ -222,6 +216,10 @@ def parse_habous_month_html(page_html: str, target_year: int) -> Dict[str, List[
                 greg_month = detected_months[idx + 1]
                 current_month = greg_month
         last_day = greg_day
+
+        # Skip December rows from previous year when building next year's table in late December
+        if today.month == 12 and target_year == today.year + 1 and greg_month == 12:
+            continue
 
         try:
             datetime.date(target_year, greg_month, greg_day)
@@ -295,7 +293,6 @@ def update_index_and_manifest(repo_root: Path, active_zones: Dict[str, int], yea
         old_idx = json.loads(index_path.read_text(encoding="utf-8"))
         existing_zones = old_idx.get("zones", []) if isinstance(old_idx, dict) else old_idx
 
-    # Preserve non-MA zones if any exist
     kept_zones = [z for z in existing_zones if z.get("zoneId") not in active_zones]
 
     for z in MOROCCO_ZONES:
@@ -386,8 +383,7 @@ def main() -> int:
             out_path = tables_dir / f"{zid}_{args.year}.json"
             old_ver, existing_days = load_existing_table(out_path)
             new_days = load_csv_days(csv_file, args.year)
-            merged = {**existing_days, **new_days}
-            merged = dict(sorted(merged.items()))
+            merged = dict(sorted({**existing_days, **new_days}.items()))
             warns = validate_table_data(zid, args.year, merged)
             new_ver = old_ver + 1 if (args.bump_version and out_path.exists()) else old_ver
             payload = {
@@ -409,7 +405,7 @@ def main() -> int:
         home_html = http_get(HABOUS_BASE_URL)
         city_map = discover_habous_city_ids(home_html)
         if not city_map:
-            print("[ERR] Could not parse city dropdown from habous.gov.ma (HTML layout or WAF changed). Use --mode csv.")
+            print("[ERR] Could not parse city dropdown from habous.gov.ma (HTML layout changed). Use --mode csv.")
             return 1
 
         for z in MOROCCO_ZONES:
