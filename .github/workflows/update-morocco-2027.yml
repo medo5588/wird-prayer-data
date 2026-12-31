@@ -1,1 +1,37 @@
+name: Update Morocco 2027 Prayer Tables
 
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-morocco:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Fetch and build Morocco 2027 tables
+        run: python scripts/build_morocco_2027.py --mode habous --year 2027 --bump-version
+
+      - name: Validate generated tables
+        run: python scripts/build_morocco_2027.py --mode validate --year 2027
+
+      - name: Commit and push updated tables
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json tables/
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Update official Morocco 2027 prayer tables"
+            git push
+          fi
